@@ -42,7 +42,7 @@ test('estadísticas ponderadas y curvas acumuladas',()=>{const points=[{consumo:
 
 import {factorPLC,jasPorTrozo,liveToday,ritmo,detectStops,productionByEscuadria,sameProgramStats,DEFAULT_TURNO} from '../dist/analysis.js';
 const at=t=>new Date('2026-11-19T'+t+':00');
-test('PLC: ajuste ponderado, limites y JAS',()=>{assert.equal(factorPLC([]),1);assert.equal(factorPLC([{trozos:106,trozosPLC:100}]),1.06);assert.equal(factorPLC([{trozos:200,trozosPLC:100}]),1.2);assert.equal(factorPLC([{trozos:1,trozosPLC:100}]),.9);assert.equal(jasPorTrozo({trozos:20,consumo:10}),.5);assert.equal(jasPorTrozo({},[{f:'2026-01-01',trozos:10,consumo:4}]),.4);assert.equal(jasPorTrozo({}),.45);});
+test('PLC: ajuste ponderado, limites y JAS',()=>{assert.equal(factorPLC([]),1);assert.equal(factorPLC([{trozos:106,trozosPLC:100}]),1.06);assert.equal(factorPLC([{trozos:49,trozosPLC:20}]),1.2);assert.equal(factorPLC([{trozos:1,trozosPLC:100}]),.9);assert.equal(jasPorTrozo({trozos:20,consumo:10}),.5);assert.equal(jasPorTrozo({},[{f:'2026-01-01',trozos:10,consumo:4}]),.4);assert.equal(jasPorTrozo({}),.45);});
 test('PLC: cinco estados y curvas',()=>{const options={yieldTeo:.5,factor:1,jas:1};for(const [produccion,state] of [[60,'sobre'],[50,'bien'],[44,'atento'],[40,'bajo']])assert.equal(liveToday({trozosPLC:100,produccion},options).semaforo,state);assert.equal(liveToday({trozosPLC:29,produccion:60},options).semaforo,'espera');const v=liveToday({trozosPLC:100,produccion:45,tickets:10,horas:[{h:'08:00',trozosPLC:50,produccion:20},{h:'09:00',trozosPLC:50,produccion:25}]},options);assert.equal(v.consumoEst,100);assert.equal(v.difM3,-5);assert.equal(v.curvas[1].teo,50);assert.equal(v.curvas[1].real,45);});
 test('ritmo: colacion, referencia, proyeccion y minimo',()=>{const d={trozosPLC:300,produccion:60};const r=ritmo(d,[{trozosPLC:600}],DEFAULT_TURNO,at('13:00'),{yieldTeo:.5,factor:1,jas:.5});assert.equal(r.horasTranscurridas,4);assert.equal(r.horasRestantes,3.5);assert.equal(r.referencia,80);assert.equal(r.trozosProy,562.5);assert.equal(r.m3RealProy,112.5);assert.equal(r.m3TeoProy,140.625);assert.equal(ritmo(d,[],DEFAULT_TURNO,at('08:29')).trozosProy,null);});
 const samples=times=>times.map(t=>({t:'2026-11-19T'+t+':00',valor:100}));
@@ -51,6 +51,69 @@ test('detenciones: colacion excluida y turno',()=>{const times=['11:55','12:00',
 test('escuadrias agrupadas y programa principal ponderado',()=>{assert.deepEqual(productionByEscuadria([{esc:'54X75X4000',m3:2,piezas:5,paq:1},{esc:'54X75X3000',m3:3,piezas:6,paq:2}]),[{esc:'54×75',m3:5,piezas:11,paq:3}]);const points=[{f:'2026-01-01',consumo:100,yieldReal:.5,yieldTeo:.6,programs:[{x1:54,y1:75,weight:1}]},{f:'2026-01-02',consumo:300,yieldReal:.7,yieldTeo:.6,programs:[{x1:54,y1:75,weight:.8},{x1:22,y1:60,weight:.2}]}];const r=sameProgramStats(points,'54×75');assert.equal(r.dias.length,2);assert.equal(r.yieldReal,.65);assert.equal(r.yieldTeo,.6);assert.equal(sameProgramStats(points,'22×60').dias.length,0);});
 
 import {perfilRegistro,factorRegistro,estadoDatos} from '../dist/analysis.js';
+import {corregirContadorPLC,ritmoReferencia} from '../dist/analysis.js';
+const hoyContador={f:'2026-11-26',trozosPLC:18,trozos:214,consumo:82.66,produccion:40.2,tickets:14,
+ horas:[{h:'08:00',produccion:6.292,trozos:0,trozosPLC:0},{h:'09:00',produccion:9.552,trozos:102,trozosPLC:0},{h:'10:00',produccion:15.477,trozos:64,trozosPLC:0},{h:'11:00',produccion:8.883,trozos:48,trozosPLC:18}],
+ plcMuestras:[['11:24:40',184],['11:26:41',186],['11:28:41',188],['11:30:41',190],['11:32:42',192],['11:34:42',195]].map(([t,valor])=>({t:'2026-11-26T'+t,valor}))};
+const ahoraContador=new Date('2026-11-26T11:34:42'),opcionesContador={factor:1.1,referencia:80,ahora:ahoraContador};
+test('contador incompleto de hoy: sensor, curva, rendimiento y proyeccion coherentes sin mutar PRD',()=>{
+ const original=structuredClone(hoyContador),day=corregirContadorPLC(hoyContador,opcionesContador);
+ assert.deepEqual(hoyContador,original);assert.notEqual(day,hoyContador);
+ assert.equal(day.trozosPLC,195);assert.deepEqual(day.contadorPLC,{incompleto:true,prd:18,sensor:195,consumo:214/1.1,usado:195,fuente:'sensor'});
+ assert.ok(Math.abs(day.horas.reduce((s,h)=>s+h.trozosPLC,0)-195)<1e-9);
+ assert.equal(day.horas[3].trozosPLC,18);
+ for(const h of day.horas.slice(0,3))assert.ok(Math.abs(h.trozosPLC/h.produccion-177/(6.292+9.552+15.477))<1e-9);
+ const opts={factor:1.1,jas:jasPorTrozo(day),yieldTeo:.52,ahora:ahoraContador},v=liveToday(day,opts),pace=ritmo(day,[],DEFAULT_TURNO,ahoraContador,opts);
+ assert.notEqual(v.semaforo,'espera');assert.ok(v.rendReal<1&&Math.abs(v.rendReal-v.rendTeo)<.04);
+ assert.ok(v.curvas.every((h,i)=>h.teo>(v.curvas[i-1]?.teo||0)));
+ assert.ok(Math.abs(v.curvas.at(-1).teo-v.m3Teo)<1e-9);
+ assert.ok(pace.ritmoDia>54&&pace.ritmoDia<55);assert.ok(pace.trozosProy>408&&pace.trozosProy<410);
+ assert.deepEqual(corregirContadorPLC(day,opcionesContador),day);
+ // Incluso con factor 1, la lectura directa validada prevalece sobre el consumo diferido.
+ assert.equal(corregirContadorPLC(hoyContador,{...opcionesContador,factor:1}).trozosPLC,195);
+});
+test('contador normal: conserva total, horas y semaforo de espera al inicio',()=>{
+ const normal={...hoyContador,trozosPLC:200,horas:[{h:'08:00',trozosPLC:100,produccion:20},{h:'09:00',trozosPLC:100,produccion:20}]},day=corregirContadorPLC(normal,opcionesContador);
+ assert.equal(day.contadorPLC.incompleto,false);assert.equal(day.contadorPLC.fuente,'prd');assert.equal(day.trozosPLC,200);assert.deepEqual(day.horas,normal.horas);
+ const inicio=corregirContadorPLC({f:'2026-11-26',trozosPLC:18,trozos:0},opcionesContador);
+ assert.equal(inicio.trozosPLC,18);assert.equal(liveToday(inicio).semaforo,'espera');
+});
+test('sensor fuera de limite, de otra fecha, futuro o sin referencia: usa consumo ajustado',()=>{
+ for(const muestra of [{t:'2026-11-26T11:34:42',valor:25000},{t:'2026-11-25T11:34:42',valor:195},{t:'2026-11-26T11:36:42',valor:195},{t:'2026-11-26T11:34:42',valor:17}]){
+  const day=corregirContadorPLC({...hoyContador,plcMuestras:[muestra]},opcionesContador);
+  assert.equal(day.contadorPLC.sensor,null);assert.equal(day.contadorPLC.fuente,'consumo');assert.equal(day.trozosPLC,195);
+  assert.ok(Math.abs(day.horas.reduce((s,h)=>s+h.trozosPLC,0)-195)<1e-9);
+ }
+ assert.equal(corregirContadorPLC(hoyContador,{...opcionesContador,referencia:0}).contadorPLC.sensor,null);
+ const sensorSinRecuperar=corregirContadorPLC({...hoyContador,plcMuestras:[{t:'2026-11-26T11:34:42',valor:18}]},opcionesContador);
+ assert.equal(sensorSinRecuperar.trozosPLC,195);assert.equal(sensorSinRecuperar.contadorPLC.fuente,'consumo');
+ // A las 13:00 solo han transcurrido cuatro horas productivas (colación excluida).
+ assert.equal(corregirContadorPLC({...hoyContador,plcMuestras:[{t:'2026-11-26T13:00:00',valor:500}]},{...opcionesContador,ahora:new Date('2026-11-26T13:00:00')}).contadorPLC.sensor,null);
+});
+test('contador: umbrales estrictos de 80 por ciento y brecha minima de 20 trozos',()=>{
+ const corregir=(prd,trozos)=>corregirContadorPLC({trozosPLC:prd,trozos});
+ assert.equal(corregir(80,100).contadorPLC.incompleto,false);
+ assert.equal(corregir(79,100).contadorPLC.incompleto,true);
+ assert.equal(corregir(10,29).contadorPLC.incompleto,false);
+ assert.equal(corregir(10,30).contadorPLC.incompleto,true);
+});
+test('historico: factor, ritmo y perfil excluyen contadores incompletos antes del limite de dias',()=>{
+ const buenos=Array.from({length:3},(_,i)=>({f:`2026-10-0${i+1}`,trozos:106,trozosPLC:100,produccion:50,horas:[{h:'08:00',produccion:20,trozosPLC:50},{h:'09:00',produccion:30,trozosPLC:50}]}));
+ const malos=Array.from({length:31},(_,i)=>({...hoyContador,f:`2026-11-${String(i+1).padStart(2,'0')}`})),todos=[...buenos,...malos,corregirContadorPLC(hoyContador,opcionesContador)];
+ assert.equal(factorPLC(todos),factorPLC(buenos));assert.equal(factorPLC(malos),1);
+ assert.equal(ritmoReferencia(todos),100/7.5);
+ assert.equal(ritmo({},todos,DEFAULT_TURNO,ahoraContador).referencia,ritmo({},buenos,DEFAULT_TURNO,ahoraContador).referencia);
+ assert.deepEqual(perfilRegistro(todos),perfilRegistro(buenos));assert.equal(perfilRegistro(malos).dias,0);
+ assert.equal(factorPLC([{trozos:50,trozosPLC:40}]),1.2);
+ assert.equal(factorPLC([{trozos:50,trozosPLC:39}]),1);
+});
+test('vista: corrige antes de calcular y oculta diferencia grande en espera',()=>{
+ const view=readFileSync(new URL('../dist/analysis-view.js',import.meta.url),'utf8');
+ assert.match(view,/day=corregirContadorPLC\(day/);
+ assert.match(view,/<strong>\$\{v.semaforo==='espera'\?'—':sgn\(v.difM3\)\+' m³'\}<\/strong>/);
+ assert.match(view,/avisoContador\?`<p class="analysis-notice">/);
+ assert.match(view,/contador.fuente!=='prd'\?fuente/);
+});
 const perfil={marcas:[{t:'09:00',k:.8,n:3},{t:'17:00',k:1,n:3}],dias:3};
 test('registro: mediana, acumulados finales, minimo de dias y umbral PLC',()=>{
  const days=Array.from({length:4},(_,i)=>({f:`2026-10-0${i+1}`,produccion:100,trozosPLC:100,horas:[{h:'08:00',produccion:8,trozosPLC:10},{h:'09:00',produccion:92,trozosPLC:90}]}));

@@ -79,52 +79,18 @@ export const DEFAULT_TURNO={inicio:'08:00',fin:'16:30',colacion:['12:00','13:00'
 export const minuteOf=s=>{const a=String(s).split(':').map(Number);return a[0]*60+a[1];};
 export function productiveMinutes(a,b,turno=DEFAULT_TURNO){turno={...DEFAULT_TURNO,...turno};const start=Math.max(a,minuteOf(turno.inicio)),end=Math.min(b,minuteOf(turno.fin));const [c,d]=turno.colacion.map(minuteOf);return Math.max(0,end-start)-Math.max(0,Math.min(end,d)-Math.max(start,c));}
 const clockMinute=d=>{d=new Date(d);return d.getHours()*60+d.getMinutes()+d.getSeconds()/60;};
-// Se revisa el contador original, incluso si el día ya pasó por la corrección en vivo.
-const contadorIncompleto=d=>d.contadorPLC?.incompleto||(n(d.trozos)>=50&&n(d.contadorPLC?.prd??d.trozosPLC)<.8*n(d.trozos));
-const diasPLC=historico=>historico.filter(d=>n(d.trozosPLC)>0&&!contadorIncompleto(d));
-export function factorPLC(historico=[]){const days=diasPLC(historico).filter(d=>n(d.trozos)>0);return days.length?Math.max(.9,Math.min(1.2,days.reduce((s,d)=>s+n(d.trozos),0)/days.reduce((s,d)=>s+n(d.trozosPLC),0))):1;}
-export function ritmoReferencia(historico=[],turno=DEFAULT_TURNO){
- const days=diasPLC(historico).sort((a,b)=>String(b.f).localeCompare(String(a.f))).slice(0,30),horas=productiveMinutes(0,1440,turno)/60;
- return days.length&&horas?days.reduce((s,d)=>s+n(d.trozosPLC),0)/(days.length*horas):0;
+// Referencia PRD: últimos 30 días con trozos, excluyendo hoy.
+export function ritmoReferencia(historico=[],turno=DEFAULT_TURNO,fechaHoy){
+ const days=historico.filter(d=>n(d.trozos)>0&&(!fechaHoy||d.f!==fechaHoy)).sort((a,b)=>String(b.f).localeCompare(String(a.f))).slice(0,30),horas=productiveMinutes(0,1440,turno)/60;
+ return days.length&&horas?days.reduce((s,d)=>s+n(d.trozos),0)/(days.length*horas):0;
 }
-export function corregirContadorPLC(day,{factor=1,turno=DEFAULT_TURNO,ahora=new Date(),referencia=0}={}){
- const prd=Math.max(0,n(day.contadorPLC?.prd??day.trozosPLC)),consumo=Math.max(0,n(day.trozos))/(n(factor)>0?n(factor):1),now=new Date(ahora);
- const fecha=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
- const ultima=(day.plcMuestras||[]).map(p=>({...p,date:new Date(p.t)})).filter(p=>fecha(p.date)===day.f&&p.date<=now).sort((a,b)=>a.date-b.date).at(-1);
- // Sin referencia histórica no se puede validar un acumulado que quizás viene de otro día.
- const maximo=ultima?productiveMinutes(0,clockMinute(ultima.date),turno)/60*Math.max(0,n(referencia))*1.5:0;
- const sensor=ultima&&Number.isFinite(Number(ultima.valor))&&n(ultima.valor)>=prd&&n(ultima.valor)<=maximo&&maximo>0?n(ultima.valor):null;
- const mejor=Math.max(prd,sensor??0,consumo),incompleto=prd<.8*mejor&&mejor-prd>=20;
- // El sensor validado tiene prioridad: el consumo del PRD puede llegar con atraso.
- const sensorRecupera=sensor!==null&&prd<.8*sensor&&sensor-prd>=20;
- const usado=incompleto?(sensorRecupera?sensor:Math.max(prd,Math.round(consumo))):prd,fuente=!incompleto?'prd':sensorRecupera?'sensor':'consumo';
- const horas=day.horas?.map(h=>({...h}));
- if(incompleto&&horas){
-  // Si ninguna hora quedó en cero (contador corto en todas), se reparte entre todas las horas con producción.
-  const faltan=Math.max(0,usado-horas.reduce((s,h)=>s+n(h.trozosPLC),0)),ceros=horas.filter(h=>n(h.trozosPLC)===0&&n(h.produccion)>0),huecos=ceros.length?ceros:horas.filter(h=>n(h.produccion)>0),produccion=huecos.reduce((s,h)=>s+n(h.produccion),0);
-  let repartido=0;for(const [i,h] of huecos.entries()){const parte=i===huecos.length-1?faltan-repartido:faltan*n(h.produccion)/produccion;h.trozosPLC=n(h.trozosPLC)+parte;repartido+=parte;}
+export function diametroConsumido(diametros=[]){
+ const grupos=new Map();let trozos=0,suma=0;
+ for(const p of diametros){const d=n(p.d),cantidad=n(p.trozos),largo=n(p.largo);if(d<=0||cantidad<=0)continue;
+  trozos+=cantidad;suma+=d*cantidad;
+  const g=grupos.get(largo)||{largo,trozos:0,suma:0};g.trozos+=cantidad;g.suma+=d*cantidad;grupos.set(largo,g);
  }
- return {...day,...(horas?{horas}:{}),trozosPLC:usado,contadorPLC:{incompleto,prd,sensor,consumo,usado,fuente}};
-}
-export function jasPorTrozo(hoy,historico=[]){const d=n(hoy.trozos)>=20?hoy:[...historico].filter(d=>n(d.trozos)>0).sort((a,b)=>String(a.f).localeCompare(String(b.f))).at(-1);return d?n(d.consumo)/n(d.trozos):.45;}
-// Perfil de registro al final de cada hora; los huecos conservan el acumulado anterior.
-export function perfilRegistro(historico=[],turno=DEFAULT_TURNO,limite=30){
- turno={...DEFAULT_TURNO,...turno};
- const days=diasPLC(historico).filter(d=>n(d.produccion)>0&&d.horas?.length).sort((a,b)=>String(b.f).localeCompare(String(a.f))).slice(0,limite);
- if(days.length<3)return {marcas:[],dias:days.length};
- const series=days.map(d=>{let r=0,p=0;const rows=[...d.horas].sort((a,b)=>a.h.localeCompare(b.h)).map(h=>({t:minuteOf(h.h)+60,r:r+=n(h.produccion),p:p+=n(h.trozosPLC)}));return {rows,R:Math.max(n(d.produccion),r),P:Math.max(n(d.trozosPLC),p)};});
- const marcas=[];
- for(let t=minuteOf(turno.inicio)+60;t<=minuteOf(turno.fin)+30;t+=60){
- const values=series.flatMap(d=>{const row=d.rows.filter(r=>r.t<=t).at(-1);return row&&row.p/d.P>=.05?[(row.r/d.R)/(row.p/d.P)]:[];}).sort((a,b)=>a-b);
- if(values.length>=3){const mid=Math.floor(values.length/2),k=values.length%2?values[mid]:(values[mid-1]+values[mid])/2;marcas.push({t:`${String(Math.floor(t/60)).padStart(2,'0')}:${String(t%60).padStart(2,'0')}`,k:Math.max(.5,Math.min(1.3,k)),n:values.length});}
- }
- return {marcas,dias:days.length};
-}
-export function factorRegistro(perfil,minutoDelDia){
- const rows=[...(perfil?.marcas||[])].sort((a,b)=>minuteOf(a.t)-minuteOf(b.t));if(!rows.length)return 1;
- if(minutoDelDia<=minuteOf(rows[0].t))return rows[0].k;
- for(let i=1;i<rows.length;i++)if(minutoDelDia<=minuteOf(rows[i].t)){const a=rows[i-1],b=rows[i];return a.k+(b.k-a.k)*(minutoDelDia-minuteOf(a.t))/(minuteOf(b.t)-minuteOf(a.t));}
- return rows.at(-1).k;
+ return {medio:trozos?suma/trozos:null,trozos,porLargo:[...grupos.values()].sort((a,b)=>a.largo-b.largo).map(g=>({largo:g.largo,trozos:g.trozos,medio:g.suma/g.trozos}))};
 }
 export function estadoDatos({ahora,conectado,ultimoContacto,hoyConsultado,intervaloMin=5,error,sensor,enTurno}){
  const age=v=>v==null?Infinity:(new Date(ahora)-new Date(v))/60000;
@@ -134,8 +100,21 @@ export function estadoDatos({ahora,conectado,ultimoContacto,hoyConsultado,interv
  if(enTurno&&sensor&&(['Sin señal','Sin sensor'].includes(sensor.estado)||age(sensor.visto)>10))return {nivel:'aviso',mensaje:`Contador PLC sin señal desde las ${hora(sensor.visto)}`,desde:sensor.visto};
  return {nivel:'ok',mensaje:'',desde:null};
 }
-export function liveToday(hoy,{yieldTeo=0,factor=1,jas=.45,porEscuadria=[],perfil,ahora=new Date()}={}){const registro=factorRegistro(perfil,typeof ahora==='number'?ahora:clockMinute(ahora));const trozosPLC=n(hoy.trozosPLC),trozosAjustados=trozosPLC*factor,consumoEst=trozosAjustados*jas,m3TeoBruto=consumoEst*yieldTeo,m3TeoReg=m3TeoBruto*registro,m3Teo=m3TeoReg,m3Real=n(hoy.produccion),difM3=m3Real-m3Teo,paqueteM3=n(hoy.tickets)>0?m3Real/n(hoy.tickets):3.5,tol=Math.max(paqueteM3,.02*m3Teo);let real=0,teo=0;return {porEscuadria:porEscuadria.map(p=>({...p,m3Teo:consumoEst*p.frac*registro})),registro,m3TeoBruto,m3TeoReg,trozosPLC,trozosAjustados,consumoEst,m3Teo,m3Real,difM3,difPct:m3Teo?100*difM3/m3Teo:0,rendReal:consumoEst*registro?m3Real/(consumoEst*registro):0,rendTeo:yieldTeo,paqueteM3,difPaquetes:paqueteM3?difM3/paqueteM3:0,semaforo:trozosPLC<30?'espera':difM3>tol?'sobre':difM3>=-tol?'bien':difM3>=-2*tol?'atento':'bajo',curvas:[...(hoy.horas||[])].sort((a,b)=>a.h.localeCompare(b.h)).map((p,i,rows)=>{const bruto=teo+=n(p.trozosPLC)*factor*jas*yieldTeo,t=i===rows.length-1?(typeof ahora==='number'?ahora:clockMinute(ahora)):minuteOf(p.h)+60;return {h:p.h,real:real+=n(p.produccion),teoBruto:bruto,teo:bruto*factorRegistro(perfil,t),trozosPLC:n(p.trozosPLC)};})};}
-export function ritmo(hoy,historico=[],turno=DEFAULT_TURNO,ahora=new Date(),{factor=factorPLC(historico),jas=jasPorTrozo(hoy,historico),yieldTeo=0,perfil}={}){turno={...DEFAULT_TURNO,...turno};const t=clockMinute(ahora),elapsed=productiveMinutes(0,t,turno)/60,remaining=productiveMinutes(t,1440,turno)/60,ritmoDia=elapsed?n(hoy.trozosPLC)/elapsed:0,h=Math.floor(t/60),hm=productiveMinutes(h*60,t,turno),hora=(hoy.horas||[]).find(p=>Math.floor(minuteOf(p.h)/60)===h),trozosProy=elapsed>=.5?n(hoy.trozosPLC)+ritmoDia*remaining:null;const actual=liveToday(hoy,{factor,jas,yieldTeo,perfil,ahora}),bruto=trozosProy===null?null:trozosProy*factor*jas*yieldTeo,cierre=bruto===null?null:bruto*factorRegistro(perfil,minuteOf(turno.fin));return {ritmoDia,ritmoHora:hm?n(hora?.trozosPLC)*60/hm:0,referencia:ritmoReferencia(historico,turno),horasTranscurridas:elapsed,horasRestantes:remaining,trozosProy,m3TeoProyBruto:bruto,m3TeoProy:cierre,m3RealProy:cierre===null||!actual.m3TeoReg?null:cierre*actual.m3Real/actual.m3TeoReg};}
+export function liveToday(hoy,{yieldTeo=0,porEscuadria=[]}={}){
+ const trozos=n(hoy.trozos),consumo=n(hoy.consumo),m3Teo=consumo*yieldTeo,m3Real=n(hoy.produccion),difM3=m3Real-m3Teo,paqueteM3=n(hoy.tickets)>0?m3Real/n(hoy.tickets):3.5,tol=Math.max(paqueteM3,.02*m3Teo);
+ return {trozos,consumo,m3Teo,m3Real,difM3,difPct:m3Teo?100*difM3/m3Teo:0,rendReal:consumo>0?m3Real/consumo:0,rendTeo:yieldTeo,paqueteM3,difPaquetes:paqueteM3?difM3/paqueteM3:0,
+  diametro:diametroConsumido(hoy.diametros),porEscuadria:porEscuadria.map(p=>({...p,m3Teo:consumo*p.frac})),
+  semaforo:trozos<30||consumo<=0?'espera':difM3>tol?'sobre':difM3>=-tol?'bien':difM3>=-2*tol?'atento':'bajo',
+  curvas:hourlyCurves(hoy,yieldTeo).map(p=>({h:p.h,real:p.real,teo:p.teorico,trozos:p.trozos}))};
+}
+export function ritmo(hoy,historico=[],turno=DEFAULT_TURNO,ahora=new Date(),{yieldTeo=0}={}){
+ turno={...DEFAULT_TURNO,...turno};
+ const t=clockMinute(ahora),elapsed=productiveMinutes(0,t,turno)/60,remaining=productiveMinutes(t,1440,turno)/60,ritmoDia=elapsed?n(hoy.trozos)/elapsed:0,h=Math.floor(t/60),hm=productiveMinutes(h*60,t,turno),hora=(hoy.horas||[]).find(p=>Math.floor(minuteOf(p.h)/60)===h);
+ // Cada total del PRD se proyecta a su propio ritmo por hora productiva.
+ const escala=elapsed>=.5?(elapsed+remaining)/elapsed:null,consumoProy=escala===null?null:n(hoy.consumo)*escala;
+ return {ritmoDia,ritmoHora:hm?n(hora?.trozos)*60/hm:0,referencia:ritmoReferencia(historico,turno,hoy.f),horasTranscurridas:elapsed,horasRestantes:remaining,
+  trozosProy:escala===null?null:n(hoy.trozos)*escala,consumoProy,m3TeoProy:consumoProy===null?null:consumoProy*yieldTeo,m3RealProy:escala===null?null:n(hoy.produccion)*escala};
+}
 export function detectStops(samples=[],turno=DEFAULT_TURNO,ahora=new Date(),umbralMin=10){turno={...DEFAULT_TURNO,...turno};const now=new Date(ahora),day=now.toDateString(),rows=samples.map(p=>({...p,date:new Date(p.t)})).filter(p=>p.date.toDateString()===day&&p.date<=now).sort((a,b)=>a.date-b.date),paradas=[];let start=null,last=null;const flush=()=>{if(start&&last){const min=productiveMinutes(clockMinute(start.date),clockMinute(last.date),turno);if(min>=umbralMin)paradas.push({desde:start.t,hasta:last.t,min});}start=null;};for(const p of rows){const t=clockMinute(p.date);if(t<minuteOf(turno.inicio)||t>minuteOf(turno.fin)){flush();last=null;continue;}if(last&&(p.date-last.date)/60000<=15&&n(p.valor)<=n(last.valor)){start??=last;}else flush();last=p;}flush();const final=paradas.at(-1),detenida=!!(final&&last&&final.hasta===last.t&&(now-last.date)/60000<=6&&clockMinute(now)<=minuteOf(turno.fin));return {detenida,desde:detenida?final.desde:null,minutosActual:detenida?final.min:0,totalMin:paradas.reduce((s,p)=>s+p.min,0),paradas};}
 export function productionByEscuadria(productos=[]){const groups=new Map();for(const p of productos){const d=parseEscuadria(p.esc);if(!d)continue;const esc=`${d.espesor}×${d.ancho}`,g=groups.get(esc)||{esc,m3:0,piezas:0,paq:0};g.m3+=n(p.m3);g.piezas+=n(p.piezas);g.paq+=n(p.paq??p.paquetes);groups.set(esc,g);}return [...groups.values()].sort((a,b)=>b.m3-a.m3);}
 export function sameProgramStats(points,labelPrincipal,nDays=5){const key=p=>{const a=[...(p.programs||[])].sort((a,b)=>b.weight-a.weight)[0];return a?`${a.x1}×${a.y1}`:String(p.label||'').split(' ')[0];};const dias=[...points].filter(p=>key(p)===labelPrincipal&&n(p.consumo)>0).sort((a,b)=>String(b.f).localeCompare(String(a.f))).slice(0,nDays),cons=dias.reduce((s,p)=>s+n(p.consumo),0);return {yieldReal:cons?dias.reduce((s,p)=>s+n(p.yieldReal)*n(p.consumo),0)/cons:0,yieldTeo:cons?dias.reduce((s,p)=>s+n(p.yieldTeo)*n(p.consumo),0)/cons:0,dias};}

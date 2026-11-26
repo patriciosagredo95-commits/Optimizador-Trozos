@@ -682,7 +682,7 @@ button,summary,a{transition:background-color .15s,border-color .15s,color .15s}
 .expected-mark{position:absolute;left:var(--expected);top:-3px;bottom:-3px;width:3px;background:#152238;transform:translateX(-50%)}
 .monitor-mode .esc-row{grid-template-columns:75px minmax(80px,1fr) 440px}
 .monitor-mode .production-note{display:none}
-@media(min-width:1200px){.today-card .analysis-metrics{grid-template-columns:repeat(5,minmax(0,1fr))}}
+@media(min-width:1200px){.today-card .analysis-metrics{grid-template-columns:repeat(6,minmax(0,1fr))}}
 @media(max-width:700px){.today-card .analysis-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.esc-row{grid-template-columns:70px 1fr}}
 
 /* La alerta fija del monitor no participa en el tamaño de la grilla. */

@@ -689,7 +689,6 @@ button,summary,a{transition:background-color .15s,border-color .15s,color .15s}
 .data-alert{padding:16px 22px;font-size:20px;font-weight:700;line-height:1.3;border-radius:6px}
 .data-alert[hidden]{display:none}
 .data-alert.critico{background:#d03b3b;color:#fff}
-.data-alert.aviso{background:#fab219;color:#0b0b0b}
 .today-card.is-stale .traffic,.today-card.is-stale .analysis-metrics,.today-card.is-stale .live-charts,.today-card.is-stale .production{opacity:.45}
 .monitor-mode .data-alert{position:fixed;inset:0 0 auto;z-index:1000;border-radius:0;font-size:clamp(18px,1.8vw,30px)}
 .monitor-mode #analysis-warning{display:none}

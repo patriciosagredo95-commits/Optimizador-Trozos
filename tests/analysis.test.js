@@ -107,13 +107,13 @@ test('acumulado PRD: proyecciones punteadas y tamaños normal y monitor',()=>{
   assert.equal((chart.match(/opacity=".5"/g)||[]).length,2);assert.doesNotMatch(chart,/NaN|Infinity|Esperado bruto/);
  }
 });
-test('datos: prioridad, limites, error y sensor dentro y fuera del turno',()=>{
- const base={ahora:at('14:00'),conectado:true,ultimoContacto:at('13:59'),hoyConsultado:at('13:55'),intervaloMin:5,enTurno:true,sensor:{estado:'OK',visto:at('13:59')}};
+test('datos: prioridad, limites, error y sin aviso por el contador PLC',()=>{
+ const base={ahora:at('14:00'),conectado:true,ultimoContacto:at('13:59'),hoyConsultado:at('13:55'),intervaloMin:5};
  assert.equal(estadoDatos(base).nivel,'ok');assert.equal(estadoDatos({...base,conectado:false}).nivel,'ok');
  const offline=estadoDatos({...base,conectado:false,ultimoContacto:at('13:58')});assert.equal(offline.nivel,'critico');assert.equal(offline.desde.getTime(),at('13:58').getTime());assert.match(offline.mensaje,/13:58.*2 min/);
  const stale=estadoDatos({...base,hoyConsultado:at('13:40'),error:'Error sintetico'});assert.equal(stale.nivel,'critico');assert.ok(stale.mensaje.endsWith('Error sintetico'));
- for(const estado of ['Sin se\u00f1al','Sin sensor']){assert.equal(estadoDatos({...base,sensor:{estado,visto:at('13:59')}}).nivel,'aviso');assert.equal(estadoDatos({...base,enTurno:false,sensor:{estado}}).nivel,'ok');}
- assert.equal(estadoDatos({...base,sensor:{estado:'OK',visto:at('13:49')}}).nivel,'aviso');
+ // Los datos salen del PRD: un contador PLC sin señal no genera aviso.
+ for(const sensor of [{estado:'Sin señal',visto:at('07:50')},{estado:'Sin sensor',visto:null},{estado:'OK',visto:at('13:49')}])assert.deepEqual(estadoDatos({...base,enTurno:true,sensor}),{nivel:'ok',mensaje:'',desde:null});
 });
 
 // Ejecuta initAnalysis y sus actualizaciones con respuestas PRD controladas.

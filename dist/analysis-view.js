@@ -73,7 +73,7 @@ export function initAnalysis(root){
  revisarDatos();
  }
  function revisarDatos(){
- const ahora=new Date(),min=ahora.getHours()*60+ahora.getMinutes(),estado=estadoDatos({ahora,conectado:online,ultimoContacto,hoyConsultado:lastState.hoyConsultado,intervaloMin:lastState.intervaloMin,error:lastState.error,sensor:latestDay?.sensor,enTurno:min>=minuteOf(turno.inicio)&&min<=minuteOf(turno.fin)});
+ const estado=estadoDatos({ahora:new Date(),conectado:online,ultimoContacto,hoyConsultado:lastState.hoyConsultado,intervaloMin:lastState.intervaloMin,error:lastState.error});
  const banda=el('freshness');banda.hidden=estado.nivel==='ok';banda.className='data-alert '+estado.nivel;banda.textContent=estado.nivel==='ok'?'':'⚠ '+estado.mensaje;
  root.querySelector('.today-card').classList.toggle('is-stale',estado.nivel==='critico');
  }

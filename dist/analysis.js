@@ -92,12 +92,11 @@ export function diametroConsumido(diametros=[]){
  }
  return {medio:trozos?suma/trozos:null,trozos,porLargo:[...grupos.values()].sort((a,b)=>a.largo-b.largo).map(g=>({largo:g.largo,trozos:g.trozos,medio:g.suma/g.trozos}))};
 }
-export function estadoDatos({ahora,conectado,ultimoContacto,hoyConsultado,intervaloMin=5,error,sensor,enTurno}){
+export function estadoDatos({ahora,conectado,ultimoContacto,hoyConsultado,intervaloMin=5,error}){
  const age=v=>v==null?Infinity:(new Date(ahora)-new Date(v))/60000;
  const hora=v=>v==null?'—':new Date(v).toLocaleTimeString('es-CL',{hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
  if(!conectado&&age(ultimoContacto)>1)return {nivel:'critico',mensaje:`Sin conexión con el servicio PRD desde las ${hora(ultimoContacto)} (hace ${Math.floor(age(ultimoContacto))} min). Los números pueden estar desactualizados. Revisar que el PC del servicio esté encendido`,desde:ultimoContacto};
  if(conectado&&age(hoyConsultado)>Math.max(10,2.5*n(intervaloMin)))return {nivel:'critico',mensaje:`El PRD no se actualiza desde las ${hora(hoyConsultado)} (hace ${Math.floor(age(hoyConsultado))} min)${error?' · '+error:''}`,desde:hoyConsultado};
- if(enTurno&&sensor&&(['Sin señal','Sin sensor'].includes(sensor.estado)||age(sensor.visto)>10))return {nivel:'aviso',mensaje:`Contador PLC sin señal desde las ${hora(sensor.visto)}`,desde:sensor.visto};
  return {nivel:'ok',mensaje:'',desde:null};
 }
 export function liveToday(hoy,{yieldTeo=0,porEscuadria=[]}={}){

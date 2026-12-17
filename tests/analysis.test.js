@@ -21,11 +21,11 @@ test('textos y gráficos de operaciones',()=>{
  assert.match(view,/Producción real \(Actualmente\)/);
  assert.match(view,/Proyección al cierre/);
  const chart=accumulated([],DEFAULT_TURNO,at('08:00'),{});
- assert.match(chart,/viewBox="0 0 1300 245"/);assert.match(chart,/09:00/);
+ assert.match(chart,/viewBox="0 0 1300 300"/);assert.match(chart,/09:00/);
  assert.match(divergent([]),/real − esperado/);
  const bars=horizontal([{esc:'54×75',m3:2,paq:1,piezas:10}],[{esc:'54×75',m3Teo:3},{esc:'22×75',m3Teo:1}]);
- assert.match(bars,/>2 de 3 m³ esperados · <b class="delta falta">▼ faltan 1 m³/);assert.match(bars,/>0 de 1 m³/);
- const cerca=horizontal([{esc:'22×75',m3:3.26,paq:1,piezas:494}],[{esc:'22×75',m3Teo:2.7}]);assert.match(cerca,/>3 de 3 m³ esperados · <b class="delta">≈ lo esperado/);
+ assert.match(bars,/<b>2<\/b> de 3 m³<\/small><small class="esc-dif"><b class="delta falta">▼ faltan 1 m³/);assert.match(bars,/<b>0<\/b> de 1 m³/);
+ const cerca=horizontal([{esc:'22×75',m3:3.26,paq:1,piezas:494}],[{esc:'22×75',m3Teo:2.7}]);assert.match(cerca,/<b>3<\/b> de 3 m³<\/small><small class="esc-dif"><b class="delta">≈ lo esperado/);
  assert.match(bars,/expected-mark/);
 });
 const p=(esc,m3=10)=>({esc,m3});
@@ -72,7 +72,7 @@ test('ritmo PRD: colación, proyección lineal independiente del modelo y mínim
 const samples=times=>times.map(t=>({t:'2026-11-19T'+t+':00',valor:100}));
 test('detenciones: umbral, vigencia y huecos',()=>{let r=detectStops(samples(['11:00','11:05','11:10']),DEFAULT_TURNO,at('11:12'));assert.equal(r.detenida,true);assert.equal(r.totalMin,10);assert.equal(r.minutosActual,10);assert.equal(detectStops(samples(['11:00','11:09']),DEFAULT_TURNO,at('11:10')).totalMin,0);assert.equal(detectStops(samples(['11:00','11:16','11:20']),DEFAULT_TURNO,at('11:21')).totalMin,0);assert.equal(detectStops(samples(['11:00','11:05','11:10']),DEFAULT_TURNO,at('11:17')).detenida,false);});
 test('detenciones: colacion excluida y turno',()=>{const times=['11:55','12:00','12:10','12:20','12:30','12:40','12:50','13:00','13:05'];assert.equal(detectStops(samples(times),DEFAULT_TURNO,at('13:06')).totalMin,10);assert.equal(detectStops(samples(['07:00','07:10']),DEFAULT_TURNO,at('08:00')).totalMin,0);});
-test('escuadrias agrupadas y programa principal ponderado',()=>{assert.deepEqual(productionByEscuadria([{esc:'54X75X4000',m3:2,piezas:5,paq:1},{esc:'54X75X3000',m3:3,piezas:6,paq:2}]),[{esc:'54×75',m3:5,piezas:11,paq:3}]);const points=[{f:'2026-01-01',consumo:100,yieldReal:.5,yieldTeo:.6,programs:[{x1:54,y1:75,weight:1}]},{f:'2026-01-02',consumo:300,yieldReal:.7,yieldTeo:.6,programs:[{x1:54,y1:75,weight:.8},{x1:22,y1:60,weight:.2}]}];const r=sameProgramStats(points,'54×75');assert.equal(r.dias.length,2);assert.equal(r.yieldReal,.65);assert.equal(r.yieldTeo,.6);assert.equal(sameProgramStats(points,'22×60').dias.length,0);});
+test('escuadrias agrupadas y programa principal ponderado',()=>{assert.deepEqual(productionByEscuadria([{esc:'54X75X4000',m3:2,piezas:5,paq:1},{esc:'54X75X3000',m3:3,piezas:6,paq:2}]),[{esc:'54×75',m3:5,piezas:11,paq:3}]);const points=[{f:'2026-01-01',consumo:100,yieldReal:.5,yieldTeo:.6,programs:[{x1:54,y1:75,weight:1}]},{f:'2026-01-02',consumo:300,yieldReal:.7,yieldTeo:.6,programs:[{x1:54,y1:75,weight:.8},{x1:22,y1:60,weight:.2}]}];const r=sameProgramStats(points,'54×75');assert.deepEqual(r.dias.map(p=>p.f),['2026-01-01']);assert.equal(r.yieldReal,.5);assert.equal(r.yieldTeo,.6);assert.equal(sameProgramStats(points.map(p=>({...p,mixto:true})),'54×75').dias.length,0);assert.equal(sameProgramStats(points,'22×60').dias.length,0);});
 
 test('PRD: referencia de los últimos 30 días con trozos, sin hoy ni dependencia del PLC',()=>{
  const dias=Array.from({length:35},(_,i)=>({f:`2026-10-${String(i+1).padStart(2,'0')}`,trozos:i<5?7500:600,trozosPLC:0}));
@@ -106,7 +106,7 @@ test('acumulado PRD: proyecciones punteadas y tamaños normal y monitor',()=>{
  for(const options of [{},{w:1920,h:400,fs:20}]){
   const chart=accumulated(v.curvas,DEFAULT_TURNO,now,pace,options);
   assert.match(chart,/>Real 87</);assert.match(chart,/>Esperado 95</);
-  assert.equal((chart.match(/opacity=".5"/g)||[]).length,2);assert.doesNotMatch(chart,/NaN|Infinity|Esperado bruto/);
+  assert.equal((chart.match(/opacity=".7"/g)||[]).length,2);assert.doesNotMatch(chart,/NaN|Infinity|Esperado bruto/);
  }
 });
 test('datos: prioridad, limites, error y sin aviso por el contador PLC',()=>{
@@ -170,7 +170,7 @@ test('sin consumo en el PRD: mensaje claro y sin ceros engañosos',async()=>{
  assert.match(html,/El PRD aún no registra consumo de trozos/);assert.doesNotMatch(html,/Esperando datos del turno/);
  assert.match(html,/Producción esperada \(Actualmente\)<\/span><strong>—/);assert.match(html,/<small>esperado 55,7 %<\/small>/);
  assert.match(html,/Producción real \(Actualmente\)<\/span><strong>\d+ m³/);assert.match(html,/projection-logs">— trozos/);assert.match(html,/esperado al cierre: —/);assert.match(html,/esperado pendiente del consumo/);
- assert.doesNotMatch(html,/puntos|≈ 0 trozos|>Esperado 0|sobre lo esperado<\/b>|disponible desde|NaN|undefined|null/);
+ assert.doesNotMatch(html,/\d puntos|≈ 0 trozos|>Esperado 0|sobre lo esperado<\/b>|disponible desde|NaN|undefined|null/);
  const parcial=await pantallaPRD({...hoyPRD,trozos:29,productos:[]});assert.match(parcial.html,/Esperando datos del turno/);assert.match(parcial.html,/puntos/);
  const r=ritmo(day,[],DEFAULT_TURNO,at('09:30'),{yieldTeo:.5});assert.equal(r.trozosProy,null);assert.equal(r.m3TeoProy,null);assert.ok(r.m3RealProy>0);
 });
@@ -194,7 +194,7 @@ test('dispersiones: títulos, R², tendencias, tooltip y escape',async()=>{
  for(const diametro of [false,true]){
   const html=await dibujarScatter(diasGrafico,{diametro,w:480});
   assert.match(html,diametro?/Diámetro medio vs rendimiento real/:/R²: real vs esperado/);assert.match(html,/R² = 1,00/);
-  assert.match(html,/class="trend-line"/);assert.match(html,/stroke="#152238" stroke-width="2"/);assert.match(html,/viewBox="0 0 480 320"/);
+  assert.match(html,/class="trend-line"/);assert.match(html,/stroke="#3f536b" stroke-width="2.5"/);assert.match(html,/viewBox="0 0 480 340"/);
   assert.match(html,/16-12 \(último\)/);assert.match(html,/tabindex="0" data-tip=/);assert.match(html,/&lt;programa&gt;/);
   assert.match(html,/r="13"/);assert.match(html,/r="5.5"/);assert.doesNotMatch(html,/NaN|Infinity|undefined/);
   if(diametro){assert.match(html,/Diámetro medio 30,0 cm/);assert.match(html,/se asocia a \+2,5 puntos/);assert.doesNotMatch(html,/Real = esperado/);}else assert.match(html,/Real = esperado \(±2 puntos\)/);
@@ -211,14 +211,14 @@ test('gráficos: cero, uno, dos días, diámetro constante y ausente',async()=>{
   }
   assert.doesNotMatch(divergent(points),/NaN|Infinity|undefined/);
  }
- const bars=divergent(diasGrafico,{w:700});assert.match(bars,/3 de 3 días bajo lo esperado/);assert.match(bars,/Promedio -1,0/);assert.match(bars,/viewBox="0 0 700 230"/);
+ const bars=divergent(diasGrafico,{w:700});assert.match(bars,/3 de 3 días bajo lo esperado/);assert.match(bars,/Promedio -1,0/);assert.match(bars,/viewBox="0 0 700 262"/);
  const ponderados=[{...diasGrafico[0],consumo:100,produccion:50,m3Teo:60,desvPp:-.1},{...diasGrafico[1],consumo:200,produccion:140,m3Teo:120,desvPp:.1}];assert.match(divergent(ponderados),/Promedio \+3,3/);
 });
 test('histórico: fallback sin clientWidth, tamaños y estado del detalle al redibujar',async()=>{
  const day={...hoyPRD,productos:[]},vacio=await pantallaPRD(day);assert.match(vacio.history(),/Esperando días con consumo y cálculo esperado/);assert.doesNotMatch(vacio.history(),/NaN|Infinity|undefined/);
- const vista=await pantallaPRD(day,false,[diasGrafico[0]]);assert.match(vista.history(),/R² = —/);assert.match(vista.history(),/viewBox="0 0 1100 320"/);
- vista.resize(1000,true);assert.match(vista.history(),/<details open>/);assert.match(vista.history(),/viewBox="0 0 962 230"/);assert.match(vista.history(),/viewBox="0 0 453 320"/);
- vista.resize(800,false);assert.match(vista.history(),/<details>/);assert.match(vista.history(),/viewBox="0 0 762 320"/);
+ const vista=await pantallaPRD(day,false,[diasGrafico[0]]);assert.match(vista.history(),/R² = —/);assert.match(vista.history(),/viewBox="0 0 1100 340"/);
+ vista.resize(1000,true);assert.match(vista.history(),/<details open>/);assert.match(vista.history(),/viewBox="0 0 962 262"/);assert.match(vista.history(),/viewBox="0 0 453 340"/);
+ vista.resize(800,false);assert.match(vista.history(),/<details>/);assert.match(vista.history(),/viewBox="0 0 762 340"/);
  vista.resize(0,true);vista.resize(810,true);assert.match(vista.history(),/<details open>/);assert.doesNotMatch(vista.history(),/NaN|Infinity|undefined/);
 });
 import {feriadosChile,proyeccionMes} from '../dist/analysis.js';
@@ -243,4 +243,34 @@ test('histórico: última tarjeta es la proyección del mes y ya no está la de 
  const html=(await pantallaPRD(hoyPRD,false,['23','24','25'].map(d=>({...hoyPRD,f:'2026-11-'+d,produccion:100})))).history();
  assert.doesNotMatch(html,/<span>Días bajo lo esperado/);const tarjetas=html.split('class="chart-panel')[0];
  assert.match(tarjetas,/Proyección del mes \(noviembre\)<\/span><strong>≈ [\d.]+ m³<\/strong><small>[\d.]+ m³ a la fecha · promedio 100 m³ por día · quedan 2 días hábiles después de hoy<\/small><\/div><\/div>/);
+});
+test('mismo programa: tabla con hoy, días anteriores y promedio; sin el cuadro de armado',async()=>{
+ const dias=[['24',300,100,50],['25',500,300,180]].map(([d,trozos,consumo,produccion])=>({...hoyPRD,f:'2026-11-'+d,trozos,consumo,produccion,diametros:[{d:d==='24'?30:34,largo:4,trozos,m3:consumo}]}));
+ // El modelo de prueba no informa programas: todos los días quedan con el mismo rótulo.
+ const {html}=await pantallaPRD(hoyPRD,false,dias);
+ assert.doesNotMatch(html,/Armado del modelo|Canteadora: extremos|NaN|undefined/);
+ const cuadro=html.slice(html.indexOf('class="same-program"'));assert.match(cuadro,/Mismo programa, días anteriores/);
+ for(const t of ['Trozos','Diámetro medio <small>cm','Consumo <small>m³','Esperado <small>%','Desviación <small>puntos'])assert.ok(cuadro.includes(t),t);
+ assert.match(cuadro,/<tr class="is-today"><td>Hoy<\/td>/);
+ const vacio=(await pantallaPRD({...hoyPRD,consumo:0,trozos:0,diametros:[]},false,dias)).html,hoy=vacio.match(/<tr class="is-today">.*?<\/tr>/)[0];
+ assert.doesNotMatch(hoy,/NaN|<td>0<\/td>/);assert.match(hoy,/<span class="deviation">—<\/span>/);
+});
+test('gráficos de hoy: rótulos separados, ahora, cierre y bordes del turno',()=>{
+ const curva=(real,teo)=>[{h:'08:00',real:real/2,teo:teo/2},{h:'09:00',real,teo}],a10=new Date('2026-11-26T10:00:00'),pace={m3RealProy:80,m3TeoProy:100,sinConsumo:false};
+ const yDe=(chart,t)=>+chart.match(new RegExp('class="halo rotulo" x="[^"]+" y="([^"]+)"[^>]*>'+t))[1];
+ let c=accumulated(curva(20,30),DEFAULT_TURNO,a10,pace);assert.ok(yDe(c,'Esperado 30')<yDe(c,'Real 20'));assert.match(c,/>Ahora 10:00</);assert.match(c,/>≈ 80 al cierre</);
+ c=accumulated(curva(30,20),DEFAULT_TURNO,a10,pace);assert.ok(yDe(c,'Real 30')<yDe(c,'Esperado 20'));
+ // El cierre acompaña a lo real: debajo de su punto si lo esperado termina más arriba, y encima si no.
+ const punto=c=>+c.match(/cy="([^"]+)"[^>]*fill="#fff"/)[1];assert.ok(yDe(c,'≈ 80')>punto(c));c=accumulated(curva(30,20),DEFAULT_TURNO,a10,{...pace,m3TeoProy:60});assert.ok(yDe(c,'≈ 80')<punto(c));
+ // Terminado el turno no hay "ahora" ni cierre por proyectar; al partir no hay números inválidos.
+ c=accumulated(curva(30,20),DEFAULT_TURNO,new Date('2026-11-26T17:00:00'),pace);assert.doesNotMatch(c,/>Ahora /);
+ for(const w of [300,700,1300])assert.doesNotMatch(accumulated([],DEFAULT_TURNO,at('08:00'),{},{w,h:240}),/NaN|Infinity|undefined/);
+ c=accumulated(curva(30,0),DEFAULT_TURNO,a10,{m3RealProy:80,m3TeoProy:null,sinConsumo:true});assert.doesNotMatch(c,/>Esperado \d/);assert.equal((c.match(/<polyline/g)||[]).length,1);
+});
+test('paleta única: gráficos y estilos usan los mismos colores, con forma además de color',async()=>{
+ const {COLOR}=await import('../dist/analysis-charts.js'),css=readFileSync(new URL('../dist/styles.css',import.meta.url),'utf8');
+ for(const k of ['real','esperado','sobre','falta'])assert.ok(css.includes(`--${k}:${COLOR[k]}`),k);
+ const dias=diasGrafico.map((p,i)=>({...p,mixto:false,desvPp:i?-.01:.02})),html=await dibujarScatter(dias,{}),puntos=html.split('<svg viewBox')[1];
+ assert.equal((puntos.match(/<path class="mark"/g)||[]).length,1);assert.equal((puntos.match(/<circle class="mark"/g)||[]).length,2);
+ for(const viejo of ['#255de0','#129680','#0ca30c','#d03b3b'])assert.ok(!readFileSync(new URL('../dist/analysis-view.js',import.meta.url),'utf8').includes(viejo),viejo);
 });

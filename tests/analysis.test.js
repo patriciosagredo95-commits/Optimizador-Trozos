@@ -139,7 +139,7 @@ test('vista PRD: tarjetas, varios largos, ausencia de diámetros, espera y modo 
  for(const monitor of [false,true]){
   const {html,monitorChart}=await pantallaPRD(day,monitor);
   assert.match(html,/Trozos consumidos<\/span><strong>365/);
-  assert.match(html,/170,0 m³ PRD · ritmo 52\/h/);
+  assert.match(html,/169,95 m³ PRD · ritmo 52\/h/);
   assert.match(html,/51,47 %/);assert.match(html,/Diámetro medio consumido<\/span><strong>33,6 cm/);
   assert.match(html,/365 trozos · largo 4,00 m/);assert.match(html,/94,7 m³/);assert.match(html,/−7,2 m³|-7,2 m³/);
   assert.match(html,/92,8 m³/);assert.match(html,/387 trozos/);assert.match(html,/esperado al cierre: 100,5 m³/);
@@ -152,4 +152,14 @@ test('vista PRD: tarjetas, varios largos, ausencia de diámetros, espera y modo 
  assert.match(vacio.html,/Diámetro medio consumido<\/span><strong>—/);
  assert.match(vacio.html,/traffic espera"><strong>—/);
  const cero=await pantallaPRD({...day,consumo:0});assert.match(cero.html,/traffic espera"><strong>—/);
+});
+test('sin consumo en el PRD: mensaje claro y sin ceros engañosos',async()=>{
+ const day={...hoyPRD,consumo:0,trozos:0,diametros:[],productos:[{esc:'54X75X4000',m3:7.386,piezas:456,paq:2}],horas:[{h:'08:00',produccion:6.953,consumo:0,trozos:0},{h:'09:00',produccion:3.693,consumo:0,trozos:0}]};
+ const {html}=await pantallaPRD(day);
+ assert.match(html,/El PRD aún no registra consumo de trozos/);assert.doesNotMatch(html,/Esperando datos del turno/);
+ assert.match(html,/Producción esperada \(Actualmente\)<\/span><strong>—/);assert.match(html,/<small>esperado 55,7 %<\/small>/);
+ assert.match(html,/Producción real \(Actualmente\)<\/span><strong>\d+,\d{2} m³/);assert.match(html,/projection-logs">— trozos/);assert.match(html,/esperado al cierre: —/);assert.match(html,/esperado pendiente del consumo/);
+ assert.doesNotMatch(html,/puntos|≈ 0 trozos|Esperado 0,0|sobre lo esperado<\/b>|disponible desde|NaN|undefined|null/);
+ const parcial=await pantallaPRD({...hoyPRD,trozos:29,productos:[]});assert.match(parcial.html,/Esperando datos del turno/);assert.match(parcial.html,/puntos/);
+ const r=ritmo(day,[],DEFAULT_TURNO,at('09:30'),{yieldTeo:.5});assert.equal(r.trozosProy,null);assert.equal(r.m3TeoProy,null);assert.ok(r.m3RealProy>0);
 });

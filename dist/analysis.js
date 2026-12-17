@@ -115,6 +115,37 @@ export function ritmo(hoy,historico=[],turno=DEFAULT_TURNO,ahora=new Date(),{yie
  return {ritmoDia,ritmoHora:hm?n(hora?.trozos)*60/hm:0,referencia:ritmoReferencia(historico,turno,hoy.f),horasTranscurridas:elapsed,horasRestantes:remaining,
   sinConsumo,trozosProy:escala===null||sinConsumo?null:n(hoy.trozos)*escala,consumoProy,m3TeoProy:consumoProy===null?null:consumoProy*yieldTeo,m3RealProy:escala===null?null:n(hoy.produccion)*escala};
 }
+const diaLocal=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+// Feriados nacionales de Chile, con los que se trasladan por ley (no incluye elecciones ni feriados regionales).
+export function feriadosChile(y){
+ const f=(m,d)=>diaLocal(new Date(y,m-1,d)),dow=(m,d)=>new Date(y,m-1,d).getDay(),q=Math.floor;
+ const a=y%19,b=q(y/100),c=y%100,h=(19*a+b-q(b/4)-q((b-q((b+8)/25)+1)/3)+15)%30,l=(32+2*(b%4)+2*q(c/4)-h-c%4)%7,k=h+l-7*q((a+11*h+22*l)/451)+114,pm=q(k/31),pd=k%31+1;
+ const alLunes=(m,d)=>{const w=dow(m,d);return f(m,w>=2&&w<=4?d-w+1:w===5?d+3:d);},ig=dow(10,31);
+ return new Set([f(1,1),...(dow(1,2)===1?[f(1,2)]:[]),f(pm,pd-2),f(pm,pd-1),f(5,1),f(5,21),f(6,y%4<2?20:21),alLunes(6,29),f(7,16),f(8,15),...([1,5].includes(dow(9,17))?[f(9,17)]:[]),f(9,18),f(9,19),...(dow(9,20)===5?[f(9,20)]:[]),alLunes(10,12),f(10,ig===2?27:ig===3?33:31),f(11,1),f(12,8),f(12,25)]);
+}
+// Proyección del mes = producido a la fecha + promedio por día × días hábiles que faltan (hoy cuenta por lo que le queda al turno).
+// El promedio divide por días hábiles transcurridos, no por días con datos: el PRD a veces carga varios días juntos en uno.
+export function proyeccionMes(historico=[],hoy=null,turno=DEFAULT_TURNO,ahora=new Date()){
+ const y=ahora.getFullYear(),m=ahora.getMonth(),d=ahora.getDate(),fechaHoy=diaLocal(ahora),feriados=new Set([y-1,y].flatMap(a=>[...feriadosChile(a)]));
+ const porDia=new Map(historico.map(p=>[p.f,n(p.produccion)]));if(hoy?.f)porDia.set(hoy.f,n(hoy.produccion));
+ const habil=x=>x.getDay()%6!==0&&!feriados.has(diaLocal(x)),primero=[...porDia.keys()].sort()[0];
+ // Sábados, domingos y feriados solo cuentan si hubo producción.
+ const tramo=desde=>{let m3=0,dias=0;for(let i=desde;i<d;i++){const x=new Date(y,m,i),f=diaLocal(x),p=porDia.get(f)||0;if(f>=primero&&(p>0||habil(x))){m3+=p;dias++;}}return {m3,dias};};
+ const mes=tramo(1),anterior=mes.dias<3,base=anterior?tramo(d-30):mes,promedio=base.m3>0?base.m3/base.dias:null;
+ let diasRestantes=0;for(let i=d+1;i<=new Date(y,m+1,0).getDate();i++)if(habil(new Date(y,m,i)))diasRestantes++;
+ const producidoHoy=porDia.get(fechaHoy)||0,acumulado=mes.m3+producidoHoy,quedaHoy=producidoHoy>0||habil(ahora)?productiveMinutes(clockMinute(ahora),1440,turno)/productiveMinutes(0,1440,turno):0;
+ return {mes:ahora.toLocaleDateString('es-CL',{month:'long'}),acumulado,promedio,anterior,diasRestantes,total:promedio===null?null:acumulado+promedio*(diasRestantes+quedaHoy)};
+}
 export function detectStops(samples=[],turno=DEFAULT_TURNO,ahora=new Date(),umbralMin=10){turno={...DEFAULT_TURNO,...turno};const now=new Date(ahora),day=now.toDateString(),rows=samples.map(p=>({...p,date:new Date(p.t)})).filter(p=>p.date.toDateString()===day&&p.date<=now).sort((a,b)=>a.date-b.date),paradas=[];let start=null,last=null;const flush=()=>{if(start&&last){const min=productiveMinutes(clockMinute(start.date),clockMinute(last.date),turno);if(min>=umbralMin)paradas.push({desde:start.t,hasta:last.t,min});}start=null;};for(const p of rows){const t=clockMinute(p.date);if(t<minuteOf(turno.inicio)||t>minuteOf(turno.fin)){flush();last=null;continue;}if(last&&(p.date-last.date)/60000<=15&&n(p.valor)<=n(last.valor)){start??=last;}else flush();last=p;}flush();const final=paradas.at(-1),detenida=!!(final&&last&&final.hasta===last.t&&(now-last.date)/60000<=6&&clockMinute(now)<=minuteOf(turno.fin));return {detenida,desde:detenida?final.desde:null,minutosActual:detenida?final.min:0,totalMin:paradas.reduce((s,p)=>s+p.min,0),paradas};}
 export function productionByEscuadria(productos=[]){const groups=new Map();for(const p of productos){const d=parseEscuadria(p.esc);if(!d)continue;const esc=`${d.espesor}×${d.ancho}`,g=groups.get(esc)||{esc,m3:0,piezas:0,paq:0};g.m3+=n(p.m3);g.piezas+=n(p.piezas);g.paq+=n(p.paq??p.paquetes);groups.set(esc,g);}return [...groups.values()].sort((a,b)=>b.m3-a.m3);}
 export function sameProgramStats(points,labelPrincipal,nDays=5){const key=p=>{const a=[...(p.programs||[])].sort((a,b)=>b.weight-a.weight)[0];return a?`${a.x1}×${a.y1}`:String(p.label||'').split(' ')[0];};const dias=[...points].filter(p=>key(p)===labelPrincipal&&n(p.consumo)>0).sort((a,b)=>String(b.f).localeCompare(String(a.f))).slice(0,nDays),cons=dias.reduce((s,p)=>s+n(p.consumo),0);return {yieldReal:cons?dias.reduce((s,p)=>s+n(p.yieldReal)*n(p.consumo),0)/cons:0,yieldTeo:cons?dias.reduce((s,p)=>s+n(p.yieldTeo)*n(p.consumo),0)/cons:0,dias};}
+
+// Mínimos cuadrados sobre pares numéricos finitos, sin alterar la entrada.
+export function regresion(pares=[]){
+ const valid=pares.filter(p=>Array.isArray(p)&&Number.isFinite(p[0])&&Number.isFinite(p[1])),n=valid.length;if(n<3)return null;
+ const mx=valid.reduce((s,p)=>s+p[0],0)/n,my=valid.reduce((s,p)=>s+p[1],0)/n;
+ let xx=0,yy=0,xy=0;for(const [x,y] of valid){xx+=(x-mx)**2;yy+=(y-my)**2;xy+=(x-mx)*(y-my);}
+ if(!valid.some(p=>p[0]!==valid[0][0])||!valid.some(p=>p[1]!==valid[0][1])||!(xx>0&&yy>0))return null;
+ const pendiente=xy/xx,intercepto=my-pendiente*mx,r2=Math.max(0,Math.min(1,1-valid.reduce((s,[x,y])=>s+(y-(intercepto+pendiente*x))**2,0)/yy));
+ return [pendiente,intercepto,r2].every(Number.isFinite)?{n,pendiente,intercepto,r2}:null;
+}
